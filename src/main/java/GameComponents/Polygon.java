@@ -2,7 +2,6 @@ package GameComponents;
 
 import GameLauncher.Game;
 import Inputs.KeyBoardInputHandler;
-import Math.Physics.Collisions.CollisionUtils;
 import Math.Vector2.Vector2;
 
 import java.awt.*;
@@ -12,6 +11,7 @@ public class Polygon extends GameObject implements Controllable {
     public Vector2[] vertices;
     public Vector2[] axes;
     public boolean isPlayer = false;
+    public boolean isStatic = false;
     private KeyBoardInputHandler keyHandler;
     private Game game;
 
@@ -22,6 +22,15 @@ public class Polygon extends GameObject implements Controllable {
         this.axes = calculateAxes(vertices);
         this.pos = calculateCentroid(vertices);
         this.keyHandler = keyHandler;
+        this.game = game;
+    }
+
+    public Polygon(Vector2[] vertices, Game game) {
+        super(0, 0); // Position will be determined by vertices
+        this.vertices = vertices;
+        this.axes = calculateAxes(vertices);
+        this.pos = calculateCentroid(vertices);
+        this.keyHandler = null;
         this.game = game;
     }
 

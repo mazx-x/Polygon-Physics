@@ -1,18 +1,16 @@
 package GameLauncher;
 
-import GameComponents.AABB.AABB;
 import GameComponents.Player.Player;
 import GameComponents.Polygon;
+import GameComponents.RectDrawer;
 import Inputs.KeyBoardInputHandler;
 import Inputs.MouseInputHandler;
-import Math.Matrix.Matrix;
 import Math.Physics.Collisions.SAT;
 import Math.Vector2.Vector2;
 
 import javax.swing.*;
 import java.awt.*;
 import java.util.ArrayList;
-import java.util.ConcurrentModificationException;
 
 import static GameLauncher.GameConstants.*;
 
@@ -25,6 +23,7 @@ public class Game extends JPanel implements Runnable {
 
     private KeyBoardInputHandler keyHandler;
     private MouseInputHandler mouseHandler;
+    private RectDrawer rectDrawer;
 
     private boolean debug = false;
     private boolean debugVec = true;
@@ -33,11 +32,11 @@ public class Game extends JPanel implements Runnable {
 
     private JFrame gameFrame;
 
-    private Matrix test = new Matrix(new float[][]{{2,4},{3,5}});
-
     private Player player;
-    private Polygon wall1;
-    private Polygon wall2;
+    private Polygon boundaryRight;
+    private Polygon boundaryLeft;
+    private Polygon boundaryTop;
+    private Polygon boundaryBottom;
 
 
     public Game(){
@@ -75,35 +74,57 @@ public class Game extends JPanel implements Runnable {
         gameFrame = new JFrame();
         keyHandler = new KeyBoardInputHandler();
         mouseHandler = new MouseInputHandler();
+        rectDrawer = new RectDrawer(mouseHandler, this);
         //************************************************
 
         gameObjects = new ArrayList<>();
+
 
         player = new Player(100,200,keyHandler,mouseHandler,this);
         player.isPlayer = true;
         gameObjects.add(player);
 
-        // Create a controllable polygon for testing SAT
-        Polygon poly1 = new Polygon(new Vector2[]{
-                new Vector2(100, 100),
-                new Vector2(200, 150),
-                new Vector2(150, 250),
-                new Vector2(50, 200)
-        }, keyHandler, this);
-        gameObjects.add(poly1);
+        int wallThickness = 10;
 
-        // Create a static triangle
-        Polygon poly2 = new Polygon(new Vector2[]{
-                new Vector2(400, 300),
-                new Vector2(500, 350),
-                new Vector2(450, 450)
-        }, keyHandler, this);
-        gameObjects.add(poly2);
+        // Top Wall
+        boundaryTop = new Polygon(new Vector2[]{
+                new Vector2(0, 0),
+                new Vector2(GameConstants.WINDOW_WIDTH, 0),
+                new Vector2(GameConstants.WINDOW_WIDTH, wallThickness),
+                new Vector2(0, wallThickness)
+        }, this);
+        boundaryTop.isStatic = true;
+        gameObjects.add(boundaryTop);
 
+        // Bottom Wall
+        boundaryBottom = new Polygon(new Vector2[]{
+                new Vector2(0, GameConstants.WINDOW_HEIGHT - wallThickness),
+                new Vector2(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT - wallThickness),
+                new Vector2(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT),
+                new Vector2(0, GameConstants.WINDOW_HEIGHT)
+        }, this);
+        boundaryBottom.isStatic = true;
+        gameObjects.add(boundaryBottom);
 
-        // Add some AABB boxes
-        gameObjects.add(new AABB(200, 200, 50, 50, keyHandler, this));
-        gameObjects.add(new AABB(600, 500, 150, 40,keyHandler,this));
+        // Left Wall
+        boundaryLeft = new Polygon(new Vector2[]{
+                new Vector2(0, 0),
+                new Vector2(wallThickness, 0),
+                new Vector2(wallThickness, GameConstants.WINDOW_HEIGHT),
+                new Vector2(0, GameConstants.WINDOW_HEIGHT)
+        }, this);
+        boundaryLeft.isStatic = true;
+        gameObjects.add(boundaryLeft);
+
+        // Right Wall
+        boundaryRight = new Polygon(new Vector2[]{
+                new Vector2(GameConstants.WINDOW_WIDTH - wallThickness, 0),
+                new Vector2(GameConstants.WINDOW_WIDTH, 0),
+                new Vector2(GameConstants.WINDOW_WIDTH, GameConstants.WINDOW_HEIGHT),
+                new Vector2(GameConstants.WINDOW_WIDTH - wallThickness, GameConstants.WINDOW_HEIGHT)
+        }, this);
+        boundaryRight.isStatic = true;
+        gameObjects.add(boundaryRight);
 
     }
 
@@ -138,11 +159,13 @@ public class Game extends JPanel implements Runnable {
     }
     private void update(double dt){
         try {
+            rectDrawer.update();
+
             for (Polygon p : gameObjects) {
                 p.update(dt);
             }
 
-            // 2. Handle all collisions
+            // Handle all collisions
             for (int i = 0; i < gameObjects.size(); i++) {
                 for (int j = i + 1; j < gameObjects.size(); j++) {
                     Polygon p1 = gameObjects.get(i);
@@ -150,16 +173,38 @@ public class Game extends JPanel implements Runnable {
 
                     Vector2 mtv = SAT.getCollisionMtv(p1, p2);
                     if (mtv != null) {
-                        // Simple resolution: move both objects apart
-                        p1.move(mtv.mul(-0.5f));
-                        p2.move(mtv.mul(0.5f));
+                        if (p1.isStatic && !p2.isStatic) {
+                            p2.move(mtv);
+                            Vector2 normal = mtv.unit();
+                            Vector2 relativeVelocity = p2.vel;
+                            float dotProduct = relativeVelocity.dot(normal);
+                            Vector2 reflection = normal.mul(2 * dotProduct);
+                            p2.vel = relativeVelocity.sub(reflection);
+                        } else if (!p1.isStatic && p2.isStatic) {
+                            p1.move(mtv.mul(-1));
+                            Vector2 normal = mtv.unit().mul(-1);
+                            Vector2 relativeVelocity = p1.vel;
+                            float dotProduct = relativeVelocity.dot(normal);
+                            Vector2 reflection = normal.mul(2 * dotProduct);
+                            p1.vel = relativeVelocity.sub(reflection);
+                        } else if (!p1.isStatic && !p2.isStatic) {
+                            p1.move(mtv.mul(-0.5f));
+                            p2.move(mtv.mul(0.5f));
+
+                            Vector2 normal = mtv.unit();
+                            Vector2 relativeVelocity = p2.vel.sub(p1.vel);
+                            float dotProduct = relativeVelocity.dot(normal);
+                            Vector2 reflection = normal.mul(dotProduct);
+
+                            p1.vel = p1.vel.add(reflection);
+                            p2.vel = p2.vel.sub(reflection);
+                        }
                     }
                 }
             }
-        
-        } catch (ConcurrentModificationException e) {
-            System.err.println("ConcurrentModificationException Happened");
+
         } catch (Exception e) {
+            System.out.println("Check the update loop!");
             e.printStackTrace();
         }
     }
@@ -176,6 +221,11 @@ public class Game extends JPanel implements Runnable {
             p.draw(this.g);
         }
 
+        rectDrawer.draw(this.g);
+    }
+
+    public void addPolygon(Polygon p) {
+        gameObjects.add(p);
     }
 
     public boolean isDebug() {
@@ -194,5 +244,7 @@ public class Game extends JPanel implements Runnable {
         this.debugVec = debugVec;
     }
 
-
+    public ArrayList<Polygon> getGameObjects() {
+        return gameObjects;
+    }
 }

@@ -19,4 +19,11 @@ public abstract class GameObject {
     public abstract void draw(Graphics2D g2d);
     public abstract void update(double dt);//dt = delta time
 
+    public void addVel(Vector2 v){
+        this.vel.add(v);
+    }
+    public void addPos(Vector2 v){
+        this.pos.add(v);
+    }
+
 }
